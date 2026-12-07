@@ -2,9 +2,9 @@ import path from 'path';
 import fs from 'fs';
 import MedicalReport from '../models/MedicalReport.js';
 import Doctor from '../models/Doctor.js';
-import Appointment from '../models/Appointment.js';
 import User from '../models/User.js';
-import { reportsStorageDir } from '../middleware/uploadMiddleware.js';
+import { reportsStorageDir, buildReportFilename } from '../middleware/uploadMiddleware.js';
+import { createPdfReport, getSeededTemplateByFileName } from '../utils/generateSamplePdfs.js';
 
 // @desc    Upload a new medical report for a patient
 // @route   POST /api/reports/upload
@@ -21,10 +21,6 @@ export const uploadMedicalReport = async (req, res, next) => {
     const { patientId, appointmentId, title, reportType, description, notes } = req.body;
 
     if (!patientId || !title) {
-      // Remove uploaded file if validation fails
-      if (req.file && fs.existsSync(req.file.path)) {
-        fs.unlinkSync(req.file.path);
-      }
       return res.status(400).json({
         success: false,
         message: 'Please provide patientId and report title.',
@@ -34,7 +30,6 @@ export const uploadMedicalReport = async (req, res, next) => {
     // Verify patient exists
     const patient = await User.findById(patientId);
     if (!patient) {
-      if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
       return res.status(404).json({ success: false, message: 'Patient not found.' });
     }
 
@@ -42,16 +37,23 @@ export const uploadMedicalReport = async (req, res, next) => {
     if (req.user.role === 'doctor') {
       const doctor = await Doctor.findOne({ userId: req.user._id });
       if (!doctor) {
-        if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
         return res.status(404).json({ success: false, message: 'Doctor profile not found.' });
       }
       doctorId = doctor._id;
     } else if (req.user.role === 'admin') {
       doctorId = req.body.doctorId;
       if (!doctorId) {
-        if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
         return res.status(400).json({ success: false, message: 'Admin must specify doctorId.' });
       }
+    }
+
+    const generatedFileName = buildReportFilename(req.file.originalname);
+
+    // Best-effort local disk copy for non-serverless environments
+    try {
+      fs.writeFileSync(path.join(reportsStorageDir, generatedFileName), req.file.buffer);
+    } catch (writeErr) {
+      console.warn('[Report disk mirror warning]:', writeErr.message);
     }
 
     const report = await MedicalReport.create({
@@ -62,10 +64,11 @@ export const uploadMedicalReport = async (req, res, next) => {
       reportType: reportType || 'Lab Test',
       description: description || '',
       notes: notes || '',
-      fileName: req.file.filename,
+      fileName: generatedFileName,
       originalFileName: req.file.originalname,
       mimeType: req.file.mimetype,
       fileSize: req.file.size,
+      fileData: req.file.buffer,
       uploadDate: new Date(),
     });
 
@@ -74,15 +77,15 @@ export const uploadMedicalReport = async (req, res, next) => {
       { path: 'doctorId', select: 'name specialization avatar' },
     ]);
 
+    const reportObj = report.toObject();
+    delete reportObj.fileData;
+
     res.status(201).json({
       success: true,
       message: 'Medical report uploaded securely and linked to patient records.',
-      report,
+      report: reportObj,
     });
   } catch (error) {
-    if (req.file && fs.existsSync(req.file.path)) {
-      fs.unlinkSync(req.file.path);
-    }
     next(error);
   }
 };
@@ -143,7 +146,7 @@ export const getDoctorReports = async (req, res, next) => {
 // @access  Private (Authorized Patient, Doctor, Admin)
 export const downloadReport = async (req, res, next) => {
   try {
-    const report = await MedicalReport.findById(req.params.id);
+    const report = await MedicalReport.findById(req.params.id).select('+fileData');
 
     if (!report) {
       return res.status(404).json({
@@ -173,9 +176,39 @@ export const downloadReport = async (req, res, next) => {
       });
     }
 
-    const filePath = path.join(reportsStorageDir, report.fileName);
+    let pdfBuffer = report.fileData && report.fileData.length > 0 ? report.fileData : null;
 
-    if (!fs.existsSync(filePath)) {
+    if (!pdfBuffer) {
+      const filePath = path.join(reportsStorageDir, report.fileName);
+      if (fs.existsSync(filePath)) {
+        pdfBuffer = fs.readFileSync(filePath);
+      }
+    }
+
+    // Backfill seeded sample PDFs whose ephemeral /tmp files were cleared on serverless restarts
+    if (!pdfBuffer) {
+      const seededTemplate = getSeededTemplateByFileName(report.fileName);
+      if (seededTemplate) {
+        const [patient, doctor] = await Promise.all([
+          User.findById(report.patientId).select('name'),
+          Doctor.findById(report.doctorId).select('name'),
+        ]);
+        const issueDate = new Date(report.uploadDate || Date.now()).toISOString().slice(0, 10);
+        pdfBuffer = await createPdfReport(
+          report.fileName,
+          report.title,
+          patient?.name || 'Patient',
+          doctor?.name || 'Doctor',
+          issueDate,
+          seededTemplate
+        );
+        if (pdfBuffer) {
+          await MedicalReport.findByIdAndUpdate(report._id, { fileData: pdfBuffer });
+        }
+      }
+    }
+
+    if (!pdfBuffer) {
       return res.status(404).json({
         success: false,
         message: 'Physical report file is missing on server storage.',
@@ -188,9 +221,9 @@ export const downloadReport = async (req, res, next) => {
       'Content-Disposition',
       `attachment; filename="${encodeURIComponent(report.originalFileName)}"`
     );
+    res.setHeader('Content-Length', pdfBuffer.length);
 
-    const fileStream = fs.createReadStream(filePath);
-    fileStream.pipe(res);
+    return res.send(pdfBuffer);
   } catch (error) {
     next(error);
   }

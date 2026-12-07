@@ -17,19 +17,16 @@ try {
   console.warn('[Upload directory warning]:', e.message);
 }
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, reportsStorageDir);
-  },
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase();
-    const cleanBase = path
-      .basename(file.originalname, ext)
-      .replace(/[^a-zA-Z0-9_-]/g, '_');
-    const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
-    cb(null, `report-${cleanBase}-${uniqueSuffix}${ext}`);
-  },
-});
+export const buildReportFilename = (originalname = 'report.pdf') => {
+  const ext = path.extname(originalname).toLowerCase() || '.pdf';
+  const cleanBase = path
+    .basename(originalname, ext)
+    .replace(/[^a-zA-Z0-9_-]/g, '_');
+  const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+  return `report-${cleanBase}-${uniqueSuffix}${ext}`;
+};
+
+const storage = multer.memoryStorage();
 
 const fileFilter = (req, file, cb) => {
   // Only accept PDF files

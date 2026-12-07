@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../../api/axiosClient';
+import { downloadReportPdf } from '../../utils/downloadReport';
 import Modal from '../../components/common/Modal';
 import { TableSkeleton } from '../../components/common/LoadingSkeleton';
 import EmptyState from '../../components/common/EmptyState';
@@ -127,19 +128,10 @@ const DoctorReports = () => {
   const handleDownload = async (reportId, filename) => {
     try {
       toast.loading('Downloading report...', { id: 'rep-dl' });
-      const response = await api.get(`/reports/${reportId}/download`, {
-        responseType: 'blob',
-      });
-      const blobUrl = window.URL.createObjectURL(new Blob([response.data]));
-      const link = document.createElement('a');
-      link.href = blobUrl;
-      link.setAttribute('download', filename || 'Doctor_Report.pdf');
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      await downloadReportPdf(reportId, filename, 'Doctor_Report.pdf');
       toast.success('Downloaded successfully!', { id: 'rep-dl' });
     } catch (err) {
-      toast.error('Failed to download report.', { id: 'rep-dl' });
+      toast.error(err.message || 'Failed to download report.', { id: 'rep-dl' });
     }
   };
 

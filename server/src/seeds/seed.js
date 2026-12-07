@@ -7,7 +7,7 @@ import Doctor from '../models/Doctor.js';
 import Appointment from '../models/Appointment.js';
 import Queue from '../models/Queue.js';
 import MedicalReport from '../models/MedicalReport.js';
-import { createPdfReport } from '../utils/generateSamplePdfs.js';
+import { createPdfReport, SEEDED_REPORT_TEMPLATES } from '../utils/generateSamplePdfs.js';
 
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/medislot_db';
 
@@ -596,30 +596,18 @@ const seedData = async () => {
       paymentStatus: 'paid',
     });
 
-    // Generate Real Sample PDF Reports in server/uploads/reports
+    // Generate Real Sample PDF Reports in server/uploads/reports and store buffer in DB
     console.log('[Seed] Generating valid Medical Report PDF files with PDFKit...');
 
     // Report 1: Rahul's Cardiac Lipid & ECG Panel
     const report1Filename = `report-Lipid_ECG_Panel-${Date.now()}-101.pdf`;
-    await createPdfReport(
+    const report1Buffer = await createPdfReport(
       report1Filename,
       'Comprehensive Lipid Profile & 12-Lead Resting ECG',
       patientRahul.name,
       docRajesh.name,
       todayStr,
-      {
-        findings:
-          '12-Lead ECG demonstrates normal sinus rhythm with heart rate of 74 bpm. No pathological ST-T changes or Q waves. PR and QTc intervals within physiological limits.',
-        parameters: [
-          { name: 'Total Cholesterol', value: '185 mg/dL', refRange: '125 - 200 mg/dL' },
-          { name: 'HDL (Good Cholesterol)', value: '48 mg/dL', refRange: '> 40 mg/dL' },
-          { name: 'LDL (Bad Cholesterol)', value: '110 mg/dL', refRange: '< 100 mg/dL (Borderline)' },
-          { name: 'Triglycerides', value: '135 mg/dL', refRange: '< 150 mg/dL' },
-          { name: 'Resting Heart Rate', value: '74 bpm', refRange: '60 - 100 bpm' },
-        ],
-        advice:
-          'Maintain low-sodium Mediterranean diet. Aerobic exercise 30 minutes daily 5 times a week. Repeat lipid panel in 6 months.',
-      }
+      SEEDED_REPORT_TEMPLATES['report-Lipid_ECG_Panel-']
     );
 
     await MedicalReport.create({
@@ -633,30 +621,20 @@ const seedData = async () => {
       originalFileName: 'Lipid_Profile_ECG_Report_RahulVerma.pdf',
       mimeType: 'application/pdf',
       fileSize: 42500,
+      fileData: report1Buffer,
       uploadDate: new Date(),
       notes: 'Reviewed and certified by Dr. Rajesh Sharma. Advised to reduce refined carbohydrates.',
     });
 
     // Report 2: Rahul's Complete Blood Count (CBC) from Dr. Anita
     const report2Filename = `report-CBC_Influenza_Panel-${Date.now()}-102.pdf`;
-    await createPdfReport(
+    const report2Buffer = await createPdfReport(
       report2Filename,
       'Automated Complete Blood Count (CBC) & ESR',
       patientRahul.name,
       docAnita.name,
       yesterdayStr,
-      {
-        findings:
-          'Mild reactive leukocytosis consistent with acute viral upper respiratory infection. Platelet count and red cell indices are preserved.',
-        parameters: [
-          { name: 'Hemoglobin (Hb)', value: '14.8 g/dL', refRange: '13.5 - 17.5 g/dL' },
-          { name: 'Total Leukocyte Count (WBC)', value: '9,400 /cu.mm', refRange: '4,000 - 11,000 /cu.mm' },
-          { name: 'Platelet Count', value: '2.6 Lakhs /cu.mm', refRange: '1.5 - 4.5 Lakhs' },
-          { name: 'Erythrocyte Sedimentation Rate (ESR)', value: '14 mm/1st hr', refRange: '0 - 15 mm/1st hr' },
-        ],
-        advice:
-          'Ensure oral hydration with electrolyte soups. Complete 3-day course of prescribed medication.',
-      }
+      SEEDED_REPORT_TEMPLATES['report-CBC_Influenza_Panel-']
     );
 
     await MedicalReport.create({
@@ -670,28 +648,20 @@ const seedData = async () => {
       originalFileName: 'CBC_Report_RahulVerma.pdf',
       mimeType: 'application/pdf',
       fileSize: 39800,
+      fileData: report2Buffer,
       uploadDate: new Date(Date.now() - 86400000),
       notes: 'Normal hemoglobin and platelets. No signs of bacterial superinfection.',
     });
 
     // Report 3: Sneha Roy's Dermatology Skin Allergy Test
     const report3Filename = `report-Skin_Allergy_Panel-${Date.now()}-103.pdf`;
-    await createPdfReport(
+    const report3Buffer = await createPdfReport(
       report3Filename,
       'Skin Prick Allergen Screening Panel',
       patientSneha.name,
       docPriya.name,
       yesterdayStr,
-      {
-        findings:
-          'Positive wheal-and-flare reaction observed towards dermatophagoides pteronyssinus (house dust mite). No systemic anaphylaxis.',
-        parameters: [
-          { name: 'Dust Mite Extract', value: 'Positive (++++)', refRange: 'Negative' },
-          { name: 'Grass Pollen Mix', value: 'Negative', refRange: 'Negative' },
-          { name: 'Animal Dander', value: 'Negative', refRange: 'Negative' },
-        ],
-        advice: 'Use hypoallergenic mattress protectors. Avoid woolens directly against the dermis.',
-      }
+      SEEDED_REPORT_TEMPLATES['report-Skin_Allergy_Panel-']
     );
 
     await MedicalReport.create({
@@ -704,6 +674,7 @@ const seedData = async () => {
       originalFileName: 'Allergy_Panel_SnehaRoy.pdf',
       mimeType: 'application/pdf',
       fileSize: 41200,
+      fileData: report3Buffer,
       uploadDate: new Date(Date.now() - 86400000),
       notes: 'Reviewed by Dr. Priya Nair.',
     });

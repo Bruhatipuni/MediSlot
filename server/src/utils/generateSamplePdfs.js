@@ -16,20 +16,72 @@ try {
   console.warn('[PDF Warning]:', e.message);
 }
 
+export const SEEDED_REPORT_TEMPLATES = {
+  'report-Lipid_ECG_Panel-': {
+    findings:
+      '12-Lead ECG demonstrates normal sinus rhythm with heart rate of 74 bpm. No pathological ST-T changes or Q waves. PR and QTc intervals within physiological limits.',
+    parameters: [
+      { name: 'Total Cholesterol', value: '185 mg/dL', refRange: '125 - 200 mg/dL' },
+      { name: 'HDL (Good Cholesterol)', value: '48 mg/dL', refRange: '> 40 mg/dL' },
+      { name: 'LDL (Bad Cholesterol)', value: '110 mg/dL', refRange: '< 100 mg/dL (Borderline)' },
+      { name: 'Triglycerides', value: '135 mg/dL', refRange: '< 150 mg/dL' },
+      { name: 'Resting Heart Rate', value: '74 bpm', refRange: '60 - 100 bpm' },
+    ],
+    advice:
+      'Maintain low-sodium Mediterranean diet. Aerobic exercise 30 minutes daily 5 times a week. Repeat lipid panel in 6 months.',
+  },
+  'report-CBC_Influenza_Panel-': {
+    findings:
+      'Mild reactive leukocytosis consistent with acute viral upper respiratory infection. Platelet count and red cell indices are preserved.',
+    parameters: [
+      { name: 'Hemoglobin (Hb)', value: '14.8 g/dL', refRange: '13.5 - 17.5 g/dL' },
+      { name: 'Total Leukocyte Count (WBC)', value: '9,400 /cu.mm', refRange: '4,000 - 11,000 /cu.mm' },
+      { name: 'Platelet Count', value: '2.6 Lakhs /cu.mm', refRange: '1.5 - 4.5 Lakhs' },
+      { name: 'Erythrocyte Sedimentation Rate (ESR)', value: '14 mm/1st hr', refRange: '0 - 15 mm/1st hr' },
+    ],
+    advice:
+      'Ensure oral hydration with electrolyte soups. Complete 3-day course of prescribed medication.',
+  },
+  'report-Skin_Allergy_Panel-': {
+    findings:
+      'Positive wheal-and-flare reaction observed towards dermatophagoides pteronyssinus (house dust mite). No systemic anaphylaxis.',
+    parameters: [
+      { name: 'Dust Mite Extract', value: 'Positive (++++)', refRange: 'Negative' },
+      { name: 'Grass Pollen Mix', value: 'Negative', refRange: 'Negative' },
+      { name: 'Animal Dander', value: 'Negative', refRange: 'Negative' },
+    ],
+    advice: 'Use hypoallergenic mattress protectors. Avoid woolens directly against the dermis.',
+  },
+};
+
+export const getSeededTemplateByFileName = (fileName = '') => {
+  const prefix = Object.keys(SEEDED_REPORT_TEMPLATES).find((key) => fileName.startsWith(key));
+  return prefix ? SEEDED_REPORT_TEMPLATES[prefix] : null;
+};
+
 export const createPdfReport = (filename, title, patientName, doctorName, date, details) => {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     try {
-      const filePath = path.join(reportsDir, filename);
       const doc = new PDFDocument({ margin: 50, size: 'A4' });
-      const writeStream = fs.createWriteStream(filePath);
+      const chunks = [];
 
-      writeStream.on('finish', resolve);
-      writeStream.on('error', (err) => {
-        console.warn('[PDF write error]:', err.message);
-        resolve(); // gracefully resolve so seeding never crashes
+      doc.on('data', (chunk) => chunks.push(chunk));
+      doc.on('error', (err) => {
+        console.warn('[PDF generation error]:', err.message);
+        resolve(null);
       });
-
-    doc.pipe(writeStream);
+      doc.on('end', () => {
+        const buffer = Buffer.concat(chunks);
+        try {
+          if (filename) {
+            const filePath = path.join(reportsDir, filename);
+            fs.writeFileSync(filePath, buffer);
+          }
+        } catch (writeErr) {
+          console.warn('[PDF write warning]:', writeErr.message);
+        }
+        resolve(buffer);
+      });
 
     // Header styling
     doc
@@ -123,15 +175,9 @@ export const createPdfReport = (filename, title, patientName, doctorName, date, 
       });
 
     doc.end();
-
-    writeStream.on('finish', () => resolve(filePath));
-    writeStream.on('error', (err) => {
-      console.warn('[PDF write error]:', err.message);
-      resolve(filename);
-    });
   } catch (err) {
     console.warn('[PDF generation error]:', err.message);
-    resolve(filename);
+    resolve(null);
   }
   });
 };

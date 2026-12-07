@@ -50,6 +50,10 @@ const medicalReportSchema = new mongoose.Schema(
       type: Number,
       required: true,
     },
+    fileData: {
+      type: Buffer,
+      select: false,
+    },
     notes: {
       type: String,
       default: '',

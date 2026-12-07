@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../api/axiosClient';
+import { downloadReportPdf } from '../../utils/downloadReport';
 import { TableSkeleton } from '../../components/common/LoadingSkeleton';
 import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
@@ -43,19 +44,10 @@ const PatientReports = () => {
   const handleDownload = async (reportId, filename) => {
     try {
       toast.loading('Downloading verified medical report...', { id: 'rep-download' });
-      const response = await api.get(`/reports/${reportId}/download`, {
-        responseType: 'blob',
-      });
-      const blobUrl = window.URL.createObjectURL(new Blob([response.data]));
-      const link = document.createElement('a');
-      link.href = blobUrl;
-      link.setAttribute('download', filename || 'Medical_Report.pdf');
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      await downloadReportPdf(reportId, filename, 'Medical_Report.pdf');
       toast.success('Report downloaded successfully!', { id: 'rep-download' });
     } catch (err) {
-      toast.error('Unauthorized or file unavailable.', { id: 'rep-download' });
+      toast.error(err.message || 'Unauthorized or file unavailable.', { id: 'rep-download' });
     }
   };
 
